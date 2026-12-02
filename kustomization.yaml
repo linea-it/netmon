@@ -1,0 +1,42 @@
+# Monitor leve de rede (ping/perda/latencia) para o minikube local.
+# Aplicar com:  kubectl --context minikube apply -k .
+# (ou, de preferencia, com scripts/install.sh, que tambem valida o ICMP).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: netmon
+
+resources:
+  - manifests/namespace.yaml
+  - manifests/ping-exporter.yaml
+  - manifests/victoriametrics.yaml
+  - manifests/vmalert.yaml
+  - manifests/alertmanager.yaml
+  - manifests/ntfy.yaml
+  - manifests/grafana.yaml
+
+# Toda a configuracao fica em arquivos versionados em config/.
+# O kustomize acrescenta um hash ao nome do ConfigMap: ao mudar um arquivo,
+# o Deployment correspondente e reiniciado automaticamente no proximo apply.
+configMapGenerator:
+  - name: ping-exporter-config
+    files:
+      - ping_exporter.yaml=config/targets.yaml
+  - name: vm-scrape
+    files:
+      - scrape.yml=config/scrape-cluster.yml
+  - name: vmalert-rules
+    files:
+      - alerts.yaml=config/alerts.yaml
+  - name: alertmanager-config
+    files:
+      - alertmanager.yml=config/alertmanager.yml
+  - name: grafana-datasource
+    files:
+      - datasource.yml=config/grafana/datasource.yml
+  - name: grafana-dashboard-provider
+    files:
+      - provider.yml=config/grafana/provider.yml
+  - name: grafana-dashboards
+    files:
+      - netmon.json=config/grafana/netmon.json

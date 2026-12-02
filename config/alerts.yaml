@@ -1,0 +1,68 @@
+# Regras do vmalert. Limites globais; ajuste aqui e rode scripts/install.sh.
+# Metricas (ping_exporter): ping_loss_ratio (0..1) e ping_rtt_mean_seconds,
+# ambas calculadas sobre a janela de ~2 min definida em targets.yaml.
+groups:
+  - name: netmon
+    interval: 30s
+    rules:
+      # O proprio probe parou: sem isso, nenhum alerta de rede dispararia.
+      - alert: ProbeDown
+        expr: up{job="ping"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          instance: ping-exporter
+        annotations:
+          summary: "O probe de ping parou de responder"
+          description: "O ping_exporter nao esta sendo coletado ha 2 minutos; o monitoramento esta cego."
+
+      - alert: HostUnreachable
+        expr: ping_loss_ratio == 1
+        for: 2m
+        labels:
+          severity: critical
+          instance: "{{ $labels.nome }}"
+        annotations:
+          summary: "{{ $labels.nome }} inacessivel"
+          description: "100% de perda de pacotes para {{ $labels.nome }} ({{ $labels.ip }}) ha 2 minutos."
+
+      # Inibido por HostUnreachable (ver alertmanager.yml).
+      - alert: HighPacketLoss
+        expr: ping_loss_ratio > 0.20
+        for: 5m
+        labels:
+          severity: warning
+          instance: "{{ $labels.nome }}"
+        annotations:
+          summary: "Perda de pacotes em {{ $labels.nome }}"
+          description: "Perda de {{ $value | humanizePercentage }} para {{ $labels.nome }} ({{ $labels.ip }}) ha 5 minutos (limite: 20%)."
+
+      - alert: HighLatency
+        expr: |
+          ping_rtt_mean_seconds > 0.250
+            and on(target, ip, ip_version) ping_loss_ratio < 1
+        for: 5m
+        labels:
+          severity: warning
+          instance: "{{ $labels.nome }}"
+        annotations:
+          summary: "Latencia alta em {{ $labels.nome }}"
+          description: "RTT medio de {{ $value | humanizeDuration }} para {{ $labels.nome }} ({{ $labels.ip }}) ha 5 minutos (limite: 250ms)."
+
+      # Variacao em relacao ao comportamento normal do proprio host (baseline de 6h).
+      # O filtro "> 0" evita que periodos fora do ar (RTT = 0) puxem a media para baixo.
+      - alert: LatencyAnomaly
+        expr: |
+          (
+            ping_rtt_mean_seconds > 0.050
+              and on(target, ip, ip_version) ping_loss_ratio < 1
+          )
+          > on(target, ip, ip_version)
+          2 * avg_over_time((ping_rtt_mean_seconds > 0)[6h:1m])
+        for: 10m
+        labels:
+          severity: warning
+          instance: "{{ $labels.nome }}"
+        annotations:
+          summary: "Latencia fora do normal em {{ $labels.nome }}"
+          description: "RTT medio de {{ $value | humanizeDuration }} para {{ $labels.nome }} e mais que o dobro da media das ultimas 6h (e acima de 50ms)."

@@ -1,0 +1,8 @@
+# Coleta do VictoriaMetrics - modo "cluster": ping_exporter roda dentro do minikube.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: ping
+    static_configs:
+      - targets: ["ping-exporter:9427"]

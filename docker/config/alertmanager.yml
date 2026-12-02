@@ -1,0 +1,24 @@
+# Alertmanager (Docker Compose): igual ao ../config/alertmanager.yml do minikube,
+# exceto a URL do ntfy (aqui o servico atende na 8080, nao na 80).
+route:
+  receiver: ntfy
+  group_by: ["alertname"]
+  group_wait: 10s
+  group_interval: 1m
+  # Entre uma notificacao e outra do mesmo alerta enquanto ele durar.
+  repeat_interval: 15m
+
+receivers:
+  - name: ntfy
+    webhook_configs:
+      # O template "alertmanager" e embutido no ntfy.
+      - url: http://ntfy:8080/netmon-alerts?template=alertmanager
+        send_resolved: true
+
+# Host inacessivel ja explica perda e latencia: so o alerta principal notifica.
+inhibit_rules:
+  - source_matchers:
+      - alertname = "HostUnreachable"
+    target_matchers:
+      - alertname =~ "HighPacketLoss|HighLatency|LatencyAnomaly"
+    equal: ["target", "ip"]

@@ -1,0 +1,25 @@
+route:
+  receiver: ntfy
+  # Agrupa por tipo de alerta: um problema que atinge varios hosts (ex.: link
+  # degradado) gera um unico toast resumindo todos, e nao um por host.
+  group_by: ["alertname"]
+  group_wait: 10s
+  group_interval: 1m
+  # Entre uma notificacao e outra do mesmo alerta enquanto ele durar:
+  # um lembrete a cada 15 min durante um problema persistente (ex.: link degradado).
+  repeat_interval: 15m
+
+receivers:
+  - name: ntfy
+    webhook_configs:
+      # O template "alertmanager" e embutido no ntfy.
+      - url: http://ntfy/netmon-alerts?template=alertmanager
+        send_resolved: true
+
+# Host inacessivel ja explica perda e latencia: so o alerta principal notifica.
+inhibit_rules:
+  - source_matchers:
+      - alertname = "HostUnreachable"
+    target_matchers:
+      - alertname =~ "HighPacketLoss|HighLatency|LatencyAnomaly"
+    equal: ["target", "ip"]

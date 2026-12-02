@@ -1,0 +1,132 @@
+# netmon em Docker Compose: alternativa ao minikube para host remoto simples
+# (ex.: instancia pequena da Amazon Lightsail), SEM Kubernetes e SEM toast do Windows.
+#
+# Uso:
+#   docker compose up -d                 sobe o monitor (5 servicos, sem Grafana)
+#   docker compose --profile gui up -d   + Grafana (opcional, o mais pesado)
+#   docker compose ps                    estado
+#   docker compose down                  para tudo (os dados ficam nos volumes)
+#
+# Acesso (neste host ou via tunel SSH, ver README):
+#   Grafana: http://127.0.0.1:3000
+#   ntfy:    http://127.0.0.1:8080/netmon-alerts
+#
+# A configuracao e a mesma do netmon do minikube, em ../config.
+name: netmon
+
+services:
+  ping-exporter:
+    image: czerwonk/ping_exporter:1.3.2
+    container_name: netmon-ping-exporter
+    restart: unless-stopped
+    cap_add: ["NET_RAW"]
+    command: ["--config.path=/config/ping_exporter.yaml", "--log.level=info"]
+    volumes:
+      - ../config/targets.yaml:/config/ping_exporter.yaml:ro
+    expose: ["9427"]
+    deploy:
+      resources:
+        limits: { memory: 64M }
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.157.0
+    container_name: netmon-victoriametrics
+    restart: unless-stopped
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=180d
+      - -promscrape.config=/etc/vm/scrape.yml
+      - -memory.allowedPercent=60
+      - -httpListenAddr=:8428
+    volumes:
+      - netmon-data:/storage
+      - ../config/scrape-cluster.yml:/etc/vm/scrape.yml:ro
+    expose: ["8428"]
+    depends_on: [ping-exporter]
+    deploy:
+      resources:
+        limits: { memory: 160M }
+
+  vmalert:
+    image: victoriametrics/vmalert:v1.157.0
+    container_name: netmon-vmalert
+    restart: unless-stopped
+    command:
+      - -rule=/etc/vmalert/alerts.yaml
+      - -datasource.url=http://victoriametrics:8428
+      - -notifier.url=http://alertmanager:9093
+      - -evaluationInterval=30s
+      - -httpListenAddr=:8880
+    volumes:
+      - ../config/alerts.yaml:/etc/vmalert/alerts.yaml:ro
+    expose: ["8880"]
+    depends_on: [victoriametrics]
+    deploy:
+      resources:
+        limits: { memory: 64M }
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    container_name: netmon-alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.listen-address=:9093
+    volumes:
+      - ./config/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    expose: ["9093"]
+    depends_on: [vmalert]
+    deploy:
+      resources:
+        limits: { memory: 64M }
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.38.3
+    container_name: netmon-ntfy
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      # Acesso pelo tunel SSH em localhost (ver README). Ajuste se expor de outro jeito.
+      NTFY_BASE_URL: http://127.0.0.1:8080
+      NTFY_LISTEN_HTTP: ":8080"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+    volumes:
+      - ntfy-cache:/var/cache/ntfy
+    ports:
+      - "127.0.0.1:8080:8080"
+    deploy:
+      resources:
+        limits: { memory: 64M }
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: netmon-grafana
+    restart: unless-stopped
+    profiles: ["gui"]          # opcional: ligue com --profile gui
+    environment:
+      # Uso estritamente local/privado (tunel SSH): Grafana sem login.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/netmon.json
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ../config/grafana/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro
+      - ../config/grafana/provider.yml:/etc/grafana/provisioning/dashboards/provider.yml:ro
+      - ../config/grafana/netmon.json:/var/lib/grafana/dashboards/netmon.json:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [victoriametrics]
+    deploy:
+      resources:
+        limits: { memory: 192M }
+
+volumes:
+  netmon-data:
+  alertmanager-data:
+  ntfy-cache:
+  grafana-data:

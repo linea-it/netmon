@@ -1,0 +1,90 @@
+# Configuracao do ping_exporter: ESTE e o arquivo onde se adicionam hosts.
+# Depois de editar, rode scripts/install.sh (ou kubectl apply -k .).
+#
+# Cada alvo e um mapeamento com rotulos extras:
+#   - host: 200.0.113.10
+#     site: meu-site        # vira label "site" nas metricas
+# Os rotulos "local" e "nome" sao usados no Grafana e nas anotacoes dos alertas.
+targets:
+  # Rede de transito com o POP-RJ
+  - host: 200.143.240.99
+    nome: pop-rj-poa
+    local: pop-rj
+  - host: 200.143.240.98
+    nome: acx7024-facesl-pop-rj
+    local: pop-rj
+
+  # Firewall em HA (VIPs e membros)
+  - host: 186.232.60.10
+    nome: fw-vip-lan
+    local: lan
+  - host: 177.84.200.10
+    nome: fw-vip-wan
+    local: wan
+  - host: 186.232.60.19
+    nome: startburst01-ln
+    local: lan
+  - host: 186.232.60.20
+    nome: startburst02-ln
+    local: lan
+  - host: 177.84.200.11
+    nome: startburst01-wn
+    local: wan
+  - host: 177.84.200.12
+    nome: startburst02-wn
+    local: wan
+
+  # Slices do ACX7024 e vizinhos
+  - host: 177.84.200.1
+    nome: acx7024-dtn
+    local: slices
+  - host: 177.84.200.9
+    nome: acx7024-firewalls
+    local: slices
+  - host: 177.84.200.3
+    nome: dtn
+    local: slices
+
+  # Switch core
+  - host: 186.232.60.63
+    nome: core-switch
+    local: lan
+
+  # Rede alternativa / OOB
+  - host: 146.134.1.37
+    nome: lncc-router-alt
+    local: oob
+  - host: 146.134.1.38
+    nome: srvoob
+    local: oob
+
+  # Infra do POP-RJ
+  - host: 177.84.200.253
+    nome: pop-rj-fw01-wan
+    local: pop-rj
+  - host: 177.84.200.254
+    nome: pop-rj-rt01-g00
+    local: pop-rj
+  # Desativados (comentados): perderam a configuracao no desligamento abrupto
+  # de ~2 semanas atras e nao respondem a ping. Reative descomentando.
+  #  - host: 177.84.200.208
+  #    nome: pop-rj-sw01-48p-3com
+  #    local: pop-rj
+  #  - host: 177.84.200.209
+  #    nome: pop-rj-sw02-24p-3com
+  #    local: pop-rj
+  - host: 177.84.200.210
+    nome: pop-rj-login2
+    local: pop-rj
+dns:
+  refresh: 5m
+
+ping:
+  # Janela de perda = interval x history-size = 2s x 60 = ~2 min.
+  interval: 2s
+  # Folga sobre o pior RTT observado (~30 ms), para pacotes atrasados nao contam como perda.
+  timeout: 500ms
+  history-size: 60
+
+options:
+  disableIPv6: true
