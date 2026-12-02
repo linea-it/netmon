@@ -12,6 +12,7 @@ Sumário
 6. [Atualizar, reinstalar e desinstalar](#6-atualizar-reinstalar-e-desinstalar)
 7. [Problemas comuns](#7-problemas-comuns)
 8. [Estrutura do diretório](#8-estrutura-do-diretório)
+9. [Screenshots](#screenshots)
 
 ---
 
@@ -510,3 +511,11 @@ netmon/                        # raiz deste repositorio
     test-alert.sh             # alerta de teste ponta a ponta
   .state/                     # PIDs e logs locais (ignorado pelo Git)
 ```
+
+## Screenshots
+
+<img width="1577" height="913" alt="image" src="https://github.com/user-attachments/assets/56fa7155-f3c5-476c-bffa-8c30f493f6c0" />
+
+<img width="1577" height="913" alt="image" src="https://github.com/user-attachments/assets/f58cff56-f7a2-4fd2-aa98-b93412247ce2" />
+
+
